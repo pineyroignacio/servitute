@@ -39,6 +39,9 @@ input[type=file]{display:none}
 .pw-row code{flex:1;word-break:break-all}
 .linkbtn{color:var(--ac);text-decoration:none;font-weight:700}
 .raw{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px dashed var(--bd);border-radius:8px;padding:10px 12px;margin-top:10px}
+.dropzone{border:2px dashed var(--bd);border-radius:10px;padding:22px 12px;text-align:center;color:var(--mut);cursor:text;margin-bottom:14px}
+.dropzone:focus{outline:2px solid var(--ac);outline-offset:2px}
+.dropzone.drag{border-color:var(--ac);color:var(--ac)}
 hidden{display:none}
 [hidden]{display:none!important}
 </style>
@@ -106,6 +109,7 @@ hidden{display:none}
 </section>
 
 <section id="panelRead" class="card" hidden>
+  <div id="readDrop" class="dropzone" tabindex="0">Pegá una imagen (Ctrl+V) o arrastrala acá</div>
   <label class="filebtn" for="readFile">Elegir imagen con el QR</label><input id="readFile" type="file" accept="image/*">
   <div id="readMsg"></div>
   <div id="readOut"></div>
@@ -132,7 +136,7 @@ function showTab(t){
   panelRead.hidden = g;
 }
 tabGen.onclick = function(){ showTab('gen'); };
-tabRead.onclick = function(){ showTab('read'); };
+tabRead.onclick = function(){ showTab('read'); var d = $('readDrop'); if (d) d.focus(); };
 
 // ---------- WiFi string escape/unescape (per the WIFI: QR spec) ----------
 function wifiEscape(s){
@@ -147,7 +151,6 @@ function wifiUnescape(s){
   return out;
 }
 function parseWifiFields(body){
-  // body is the part after "WIFI:" (fields separated by ';', each "K:V", escaped per field)
   var fields = {};
   var cur = '', key = null, i = 0;
   function flush(){
@@ -278,8 +281,7 @@ function renderDecoded(text){
     readOut.innerHTML = '<div class="raw">' + esc(text) + '</div>';
   }
 }
-$('readFile').onchange = function(e){
-  var f = e.target.files[0]; if (!f) return;
+function decodeImageBlob(blob){
   readOut.innerHTML = '';
   setReadMsg('Leyendo…');
   if (!window.jsQR) { setReadMsg('No se pudo cargar el lector de QR (revisá tu conexión a internet) — esta función, a diferencia de crear un QR, necesita cargar una librería la primera vez.', true); return; }
@@ -305,8 +307,37 @@ $('readFile').onchange = function(e){
     }
   };
   img.onerror = function(){ setReadMsg('No se pudo abrir esa imagen.', true); };
-  img.src = URL.createObjectURL(f);
+  img.src = URL.createObjectURL(blob);
+}
+$('readFile').onchange = function(e){
+  var f = e.target.files[0]; if (!f) return;
+  decodeImageBlob(f);
 };
+
+var readDrop = $('readDrop');
+document.addEventListener('paste', function(e){
+  if (panelRead.hidden) return;
+  var items = (e.clipboardData && e.clipboardData.items) || [];
+  for (var i = 0; i < items.length; i++) {
+    if (items[i].type && items[i].type.indexOf('image/') === 0) {
+      var blob = items[i].getAsFile();
+      if (blob) { e.preventDefault(); decodeImageBlob(blob); return; }
+    }
+  }
+  setReadMsg('El portapapeles no tiene una imagen.', true);
+});
+['dragover', 'dragenter'].forEach(function(ev){
+  readDrop.addEventListener(ev, function(e){ e.preventDefault(); readDrop.classList.add('drag'); });
+});
+['dragleave', 'dragend'].forEach(function(ev){
+  readDrop.addEventListener(ev, function(){ readDrop.classList.remove('drag'); });
+});
+readDrop.addEventListener('drop', function(e){
+  e.preventDefault();
+  readDrop.classList.remove('drag');
+  var dt = e.dataTransfer;
+  if (dt && dt.files && dt.files[0]) decodeImageBlob(dt.files[0]);
+});
 })();
 </script>
 </body>
