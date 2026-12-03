@@ -111,17 +111,14 @@ hidden{display:none}
   <div id="readOut"></div>
 </section>
 
-<p class="sub" style="margin-top:8px">No se envía nada a ningún servidor: la lectura y la generación ocurren en tu navegador. Esta página carga dos librerías públicas (qrcode-generator y qr-scanner) desde cdnjs para dibujar y leer los códigos.</p>
+<p class="sub" style="margin-top:8px">No se envía nada a ningún servidor: la lectura y la generación ocurren en tu navegador. Esta página carga dos librerías públicas (qrcode-generator y jsQR) para dibujar y leer los códigos.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qr-scanner/1.4.2/qr-scanner.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 (function(){
 'use strict';
-if (window.QrScanner) {
-  QrScanner.WORKER_PATH = 'https://cdnjs.cloudflare.com/ajax/libs/qr-scanner/1.4.2/qr-scanner-worker.min.js';
-}
 
 var $ = function(id){ return document.getElementById(id); };
 
@@ -285,15 +282,30 @@ $('readFile').onchange = function(e){
   var f = e.target.files[0]; if (!f) return;
   readOut.innerHTML = '';
   setReadMsg('Leyendo…');
-  if (!window.QrScanner) { setReadMsg('No se pudo cargar el lector de QR (revisá tu conexión a internet) — esta función, a diferencia de crear un QR, necesita cargar una librería la primera vez.', true); return; }
-  QrScanner.scanImage(f, { returnDetailedScanResult: true })
-    .then(function(result){
+  if (!window.jsQR) { setReadMsg('No se pudo cargar el lector de QR (revisá tu conexión a internet) — esta función, a diferencia de crear un QR, necesita cargar una librería la primera vez.', true); return; }
+  var img = new Image();
+  img.onload = function(){
+    var canvas = document.createElement('canvas');
+    var MAXDIM = 1600;
+    var scale = Math.min(1, MAXDIM / Math.max(img.naturalWidth, img.naturalHeight));
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    var imageData;
+    try{ imageData = ctx.getImageData(0, 0, canvas.width, canvas.height); }
+    catch(e){ setReadMsg('No se pudo leer esa imagen.', true); URL.revokeObjectURL(img.src); return; }
+    var result = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'attemptBoth' });
+    URL.revokeObjectURL(img.src);
+    if (result && result.data) {
       setReadMsg('Listo.');
       renderDecoded(result.data);
-    })
-    .catch(function(){
+    } else {
       setReadMsg('No se encontró ningún QR legible en esa imagen.', true);
-    });
+    }
+  };
+  img.onerror = function(){ setReadMsg('No se pudo abrir esa imagen.', true); };
+  img.src = URL.createObjectURL(f);
 };
 })();
 </script>
