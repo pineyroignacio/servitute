@@ -40,6 +40,7 @@ small{color:var(--muted);display:block;margin-top:18px}
     <input id="p1" autocomplete="off">
     <label for="k1">Clave</label>
     <input id="k1" type="password" autocomplete="off">
+    <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="urlsafe" style="width:auto"> Base64 URL-safe (sin + / =)</label>
     <button id="enc">Cifrar</button>
     <div class="out" id="o1" aria-live="polite"></div>
     <button class="ghost" id="cp" hidden>Copiar</button>
@@ -61,7 +62,8 @@ small{color:var(--muted);display:block;margin-top:18px}
 const $=id=>document.getElementById(id);
 const te=new TextEncoder(),td=new TextDecoder();
 const b64=u=>btoa(String.fromCharCode(...u));
-const unb64=s=>Uint8Array.from(atob(s.trim()),c=>c.charCodeAt(0));
+const toUrlSafe=s=>s.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=s=>{let t=s.trim().replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';return Uint8Array.from(atob(t),c=>c.charCodeAt(0));};
 async function key(pw,salt){
   const base=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
@@ -73,7 +75,7 @@ $('enc').onclick=async()=>{
   const k=await key($('k1').value,salt);
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k,te.encode($('p1').value)));
   const all=new Uint8Array(28+ct.length);all.set(salt);all.set(iv,16);all.set(ct,28);
-  o.textContent=b64(all);$('cp').hidden=false;
+  let out=b64(all);if($('urlsafe').checked)out=toUrlSafe(out);o.textContent=out;$('cp').hidden=false;
 };
 $('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('o1').textContent);$('cp').textContent='Copiado'}catch(e){}setTimeout(()=>$('cp').textContent='Copiar',1500)};
 $('dec').onclick=async()=>{
